@@ -21,7 +21,18 @@ async function uploadToCloudinary(file, resourceType, errorLabel) {
   );
 
   if (!response.ok) {
-    throw new Error(`Hindi ma-upload ang ${errorLabel}.`);
+    const responseBody = await response.text();
+    let cloudinaryMessage = "";
+    try {
+      cloudinaryMessage = JSON.parse(responseBody)?.error?.message || "";
+    } catch {
+      cloudinaryMessage = responseBody.trim();
+    }
+    throw new Error(
+      `Hindi ma-upload ang ${errorLabel} (HTTP ${response.status})${
+        cloudinaryMessage ? `: ${cloudinaryMessage}` : "."
+      }`,
+    );
   }
 
   const result = await response.json();

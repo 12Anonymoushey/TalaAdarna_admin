@@ -610,201 +610,548 @@ function tabTitle(tab) {
                   : "Mga Notification Announcement";
 }
 
-function ProgressScreen({ records, onDelete, onRefresh }) {
-  const [query, setQuery] = useState("");
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return records.filter((record) =>
-        [
-          record.device_id,
-          record.name,
-          record.category,
-          record.record_type,
-          record.score,
-          record.aralin_number,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(needle),
-    );
-  }, [records, query]);
+const EMPTY_PROGRESS_RECORDS = Object.freeze([]);
 
-  const quizRecords = records.filter(
-    (record) => record.record_type === "quiz_result",
+function ProgressScreen({ records, onDelete, onRefresh }) {
+  const [selectedDeviceId, setSelectedDeviceId] = useState(null);
+  const [activeSection, setActiveSection] = useState("quizzes");
+  const [quizView, setQuizView] = useState("mastery");
+  const [activityView, setActivityView] = useState("reading");
+  const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState("recent");
+
+  const devices = useMemo(() => {
+    const groups = new Map();
+    for (const record of records) {
+      const deviceId =
+        typeof record.device_id === "string" && record.device_id.trim()
+          ? record.device_id
+          : "Hindi alam";
+      let device = groups.get(deviceId);
+      if (!device) {
+        device = {
+          id: deviceId,
+          records: [],
+          quizCount: 0,
+          studyTimeCount: 0,
+          latestActivity: 0,
+        };
+        groups.set(deviceId, device);
+      }
+      device.records.push(record);
+      if (record.record_type === "quiz_result") device.quizCount++;
+      if (record.record_type === "study_time") device.studyTimeCount++;
+      device.latestActivity = Math.max(
+        device.latestActivity,
+        progressRecordTimestamp(record),
+      );
+    }
+    return [...groups.values()];
+  }, [records]);
+
+  const selectedDevice =
+    devices.find((device) => device.id === selectedDeviceId) || null;
+  const selectedRecords = selectedDevice?.records || EMPTY_PROGRESS_RECORDS;
+  const quizRecords = useMemo(
+    () => selectedRecords.filter((record) => record.record_type === "quiz_result"),
+    [selectedRecords],
   );
-  const mastery = new Map();
-  for (const record of quizRecords) {
-    const details = parseQuizProgressDetails(record.details);
-    const lesson = Number(details.kabanata);
-    if (!Number.isInteger(lesson) || lesson < 2 || lesson > 45) continue;
-    const result = mastery.get(lesson) || { score: 0, maxScore: 0 };
-    result.score += Number(record.score) || 0;
-    result.maxScore += Number(record.max_score) || 0;
-    mastery.set(lesson, result);
-  }
-  const readingSeconds = records
-    .filter(
-        (record) =>
-          record.record_type === "study_time" && record.category === "reading",
+  const studyTimeRecords = useMemo(
+    () => selectedRecords.filter((record) => record.record_type === "study_time"),
+    [selectedRecords],
+  );
+  const isMasteryView =
+    activeSection === "quizzes" && quizView === "mastery";
+  const isReadingView =
+    activeSection === "activities" && activityView === "reading";
+  const queryText = query.trim().toLowerCase();
+
+  const visibleDevices = useMemo(() => {
+    const matches = devices.filter((device) =>
+      device.id.toLowerCase().includes(queryText),
+    );
+    return matches.sort((a, b) => {
+      if (sortBy === "oldest") return a.latestActivity - b.latestActivity;
+      if (sortBy === "most_records") return b.records.length - a.records.length;
+      if (sortBy === "device_id") return a.id.localeCompare(b.id);
+      return b.latestActivity - a.latestActivity;
+    });
+  }, [devices, queryText, sortBy]);
+
+  const mastery = useMemo(() => {
+    const byLesson = new Map();
+    for (const record of quizRecords) {
+      const details = parseQuizProgressDetails(record.details);
+      const lesson = Number(details.kabanata);
+      if (!Number.isInteger(lesson) || lesson < 2 || lesson > 45) continue;
+      const result = byLesson.get(lesson) || { score: 0, maxScore: 0 };
+      result.score += Number(record.score) || 0;
+      result.maxScore += Number(record.max_score) || 0;
+      byLesson.set(lesson, result);
+    }
+    return [...byLesson.entries()].map(([lesson, result]) => ({
+      lesson,
+      ...result,
+      percent: result.maxScore
+        ? Math.round((result.score / result.maxScore) * 100)
+        : 0,
+    }));
+  }, [quizRecords]);
+
+  const masteryMatches = mastery
+    .filter((item) =>
+      `aralin ${item.lesson} ${item.percent}% ${item.score} ${item.maxScore}`
+        .toLowerCase()
+        .includes(queryText),
     )
-    .reduce((total, record) => total + (Number(record.duration_seconds) || 0), 0);
+    .sort((a, b) => {
+      if (sortBy === "lesson_desc") return b.lesson - a.lesson;
+      if (sortBy === "mastery_high") return b.percent - a.percent;
+      if (sortBy === "mastery_low") return a.percent - b.percent;
+      return a.lesson - b.lesson;
+    });
+
+  const currentRecords = isMasteryView
+    ? []
+    : isReadingView
+      ? studyTimeRecords.filter((record) => record.category === "reading")
+      : activeSection === "quizzes"
+        ? quizRecords
+        : studyTimeRecords;
+  const visibleRecords = currentRecords
+    .filter((record) => progressRecordMatches(record, queryText))
+    .sort((a, b) => compareProgressRecords(a, b, sortBy));
+
+  const readingSeconds = studyTimeRecords
+    .filter((record) => record.category === "reading")
+    .reduce(
+      (total, record) => total + (Number(record.duration_seconds) || 0),
+      0,
+    );
+  const activityTotals = ["reading", "search"].map((category) => ({
+    category,
+    seconds: studyTimeRecords
+      .filter((record) => record.category === category)
+      .reduce(
+        (total, record) => total + (Number(record.duration_seconds) || 0),
+        0,
+      ),
+  }));
+  const sortOptions = !selectedDevice
+    ? [
+        ["recent", "Pinakabagong aktibidad"],
+        ["oldest", "Pinakalumang aktibidad"],
+        ["most_records", "Pinakamaraming tala"],
+        ["device_id", "Device ID A–Z"],
+      ]
+    : isMasteryView
+      ? [
+          ["lesson_asc", "Aralin pataas"],
+          ["lesson_desc", "Aralin pababa"],
+          ["mastery_high", "Pinakamataas na mastery"],
+          ["mastery_low", "Pinakamababang mastery"],
+        ]
+      : [
+          ["newest", "Pinakabago"],
+          ["oldest", "Pinakaluma"],
+          ["longest", "Pinakamahabang oras"],
+          ["lesson", "Aralin"],
+        ];
+  const searchPlaceholder = !selectedDevice
+    ? "Maghanap ng device ID..."
+    : isMasteryView
+      ? "Maghanap ng Aralin..."
+      : activeSection === "quizzes"
+        ? "Maghanap ng pagsusulit, sagot, o Aralin..."
+        : "Maghanap ng gawain, Aralin, o petsa...";
+
+  const openDevice = (deviceId) => {
+    setSelectedDeviceId(deviceId);
+    setActiveSection("quizzes");
+    setQuizView("mastery");
+    setActivityView("reading");
+    setQuery("");
+    setSortBy("lesson_asc");
+  };
+
+  const switchSection = (section) => {
+    setActiveSection(section);
+    setQuery("");
+    setSortBy(section === "quizzes" ? "lesson_asc" : "newest");
+  };
+
+  const switchQuizView = (view) => {
+    setQuizView(view);
+    setQuery("");
+    setSortBy(view === "mastery" ? "lesson_asc" : "newest");
+  };
+
+  const switchActivityView = (view) => {
+    setActivityView(view);
+    setQuery("");
+    setSortBy("newest");
+  };
 
   return (
     <section className="content">
-        <p className="section-note">
-          Anonymous na tala ng pag-unlad mula sa app. Hiwalay ang device ID ng
-          bawat installation; walang pangalan ng gumagamit na ipinapadala.
-        </p>
-        <div className="progress-summary">
-          <article className="usage-card">
-            <h2>Mga pagsusulit</h2>
-            <strong className="tabular-nums">{quizRecords.length}</strong>
-          </article>
-          <article className="usage-card">
-            <h2>Mga tala ng oras</h2>
-            <strong className="tabular-nums">
-              {records.filter((record) => record.record_type === "study_time").length}
-            </strong>
-          </article>
-          <article className="usage-card">
-            <h2>Kabuuang oras ng pagbasa</h2>
-            <strong>{formatProgressDuration(readingSeconds)}</strong>
-          </article>
+      <p className="section-note">
+        Anonymous na tala ng pag-unlad mula sa app. Hiwalay ang device ID ng
+        bawat installation; walang pangalan ng gumagamit na ipinapadala.
+      </p>
+      {!selectedDevice && selectedDeviceId ? (
+        <div className="progress-empty">
+          <span aria-hidden="true">↗</span>
+          <p>Wala nang tala para sa device na ito.</p>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setSelectedDeviceId(null)}
+          >
+            Bumalik sa mga device
+          </button>
         </div>
-        <div className="progress-mastery">
-          <h2>Pagkadalubhasa sa Aralin</h2>
-          {mastery.size === 0 ? (
-            <p>Wala pang resulta ng pagsusulit na naka-link sa isang aralin.</p>
+      ) : !selectedDevice ? (
+        <>
+          <div className="progress-summary">
+            <article className="usage-card">
+              <h2>Mga device</h2>
+              <strong className="tabular-nums">{devices.length}</strong>
+            </article>
+            <article className="usage-card">
+              <h2>Mga pagsusulit</h2>
+              <strong className="tabular-nums">
+                {records.filter((record) => record.record_type === "quiz_result").length}
+              </strong>
+            </article>
+            <article className="usage-card">
+              <h2>Mga tala ng oras</h2>
+              <strong className="tabular-nums">
+                {records.filter((record) => record.record_type === "study_time").length}
+              </strong>
+            </article>
+          </div>
+          <Toolbar
+            query={query}
+            onQuery={setQuery}
+            placeholder="Maghanap ng device ID..."
+          >
+            <select
+              aria-label="Ayusin ang mga device"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value)}
+            >
+              {sortOptions.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <button className="secondary-button" type="button" onClick={onRefresh}>
+              I-refresh
+            </button>
+          </Toolbar>
+          <div className="progress-devices">
+            {visibleDevices.map((device) => (
+              <button
+                type="button"
+                className="progress-device-row"
+                key={device.id}
+                onClick={() => openDevice(device.id)}
+              >
+                <span className="progress-device-identity">
+                  <strong>Device ID</strong>
+                  <code>{device.id}</code>
+                </span>
+                <span className="progress-device-stat">
+                  <strong>{device.quizCount}</strong>
+                  <span>Pagsusulit</span>
+                </span>
+                <span className="progress-device-stat">
+                  <strong>{device.studyTimeCount}</strong>
+                  <span>Tala ng oras</span>
+                </span>
+                <span className="progress-device-latest">
+                  Huling aktibidad
+                  <strong>{formatProgressDateTime(device.latestActivity)}</strong>
+                </span>
+                <span className="progress-device-open" aria-hidden="true">
+                  →
+                </span>
+              </button>
+            ))}
+            {visibleDevices.length === 0 && (
+              <div className="progress-empty">
+                <span aria-hidden="true">↗</span>
+                <p>
+                  {records.length
+                    ? "Walang device na tumutugma sa paghahanap."
+                    : "Wala pang na-sync na Pag-unlad. Buksan o i-refresh ang Pag-unlad tab sa app habang online."}
+                </p>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <header className="progress-device-header">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                setSelectedDeviceId(null);
+                setQuery("");
+                setSortBy("recent");
+              }}
+            >
+              ← Mga device
+            </button>
+            <div className="progress-device-heading">
+              <p className="eyebrow">Pag-unlad ng device</p>
+              <h2>
+                <code>{selectedDevice.id}</code>
+              </h2>
+              <p>
+                {selectedDevice.quizCount} pagsusulit ·{" "}
+                {selectedDevice.studyTimeCount} tala ng oras
+              </p>
+            </div>
+          </header>
+          <div className="progress-tabs" role="tablist" aria-label="Uri ng pag-unlad">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSection === "quizzes"}
+              className={activeSection === "quizzes" ? "active" : ""}
+              onClick={() => switchSection("quizzes")}
+            >
+              Mga Pagsusulit
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSection === "activities"}
+              className={activeSection === "activities" ? "active" : ""}
+              onClick={() => switchSection("activities")}
+            >
+              Pagbasa at mga Gawain
+            </button>
+          </div>
+          {activeSection === "quizzes" ? (
+            <div className="progress-pills" role="tablist" aria-label="Mga detalye ng pagsusulit">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={quizView === "mastery"}
+                className={quizView === "mastery" ? "active" : ""}
+                onClick={() => switchQuizView("mastery")}
+              >
+                Pagkadalubhasa
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={quizView === "results"}
+                className={quizView === "results" ? "active" : ""}
+                onClick={() => switchQuizView("results")}
+              >
+                Mga Resulta at Oras ng Pagsusulit
+              </button>
+            </div>
           ) : (
-            [...mastery.entries()]
-              .sort(([a], [b]) => a - b)
-              .map(([lesson, result]) => {
-                const percent = result.maxScore
-                  ? Math.round((result.score / result.maxScore) * 100)
-                  : 0;
-                return (
-                  <div className="progress-mastery-row" key={lesson}>
-                    <strong>Aralin {lesson}</strong>
-                    <span>{percent}%</span>
-                    <span>
-                      {result.score}/{result.maxScore}
-                    </span>
-                  </div>
-                );
-              })
+            <div className="progress-pills" role="tablist" aria-label="Mga detalye ng pagbasa at gawain">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activityView === "reading"}
+                className={activityView === "reading" ? "active" : ""}
+                onClick={() => switchActivityView("reading")}
+              >
+                Oras ng Pagbasa
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activityView === "breakdown"}
+                className={activityView === "breakdown" ? "active" : ""}
+                onClick={() => switchActivityView("breakdown")}
+              >
+                Paghahati ng Oras
+              </button>
+            </div>
           )}
-        </div>
         <Toolbar
           query={query}
           onQuery={setQuery}
-          placeholder="Maghanap ng device, aralin, o uri..."
+          placeholder={searchPlaceholder}
         >
+          <select
+            aria-label="Ayusin ang mga tala"
+            value={sortBy}
+            onChange={(event) => setSortBy(event.target.value)}
+          >
+            {sortOptions.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
           <button className="secondary-button" type="button" onClick={onRefresh}>
             I-refresh
           </button>
         </Toolbar>
-        <div className="progress-list">
-          {filtered.map((record) => {
-            const isQuiz = record.record_type === "quiz_result";
-            const details = isQuiz
-              ? parseQuizProgressDetails(record.details)
-              : {};
-            const questions = Array.isArray(details.questions)
-              ? details.questions
-              : [];
-            const timestamp = isQuiz
-              ? record.completed_at
-              : record.started_at;
-            const duration = isQuiz
-              ? details.durationSeconds
-              : record.duration_seconds;
-            const lesson = isQuiz
-              ? details.kabanata
-              : record.aralin_number;
-            const label = isQuiz
-              ? record.name || "Pagsusulit"
-              : record.category === "reading"
-                ? "Pagbasa"
-                : record.category === "search"
-                  ? "Paghahanap ng salita"
-                  : "Tala ng oras";
-            return (
-              <article className="progress-card" key={record.firestore_id}>
-                <div className="progress-card-heading">
-                  <div>
-                    <span className="mini-badge">
-                      {isQuiz ? "Pagsusulit" : "Oras ng pag-aaral"}
+          {isMasteryView ? (
+            <div className="progress-mastery">
+              <h2>Pagkadalubhasa sa Aralin</h2>
+              {masteryMatches.length === 0 ? (
+                <div className="progress-empty">
+                  <span aria-hidden="true">↗</span>
+                  <p>
+                    {mastery.length
+                      ? "Walang Aralin na tumutugma sa paghahanap."
+                      : "Wala pang resulta ng pagsusulit na naka-link sa isang Aralin."}
+                  </p>
+                </div>
+              ) : (
+                masteryMatches.map((item) => (
+                  <div className="progress-mastery-row" key={item.lesson}>
+                    <strong>Aralin {item.lesson}</strong>
+                    <span>{item.percent}%</span>
+                    <span>
+                      {item.score}/{item.maxScore}
                     </span>
-                    <h3>{label}</h3>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : (
+            <>
+              {isReadingView && (
+                <div className="progress-summary progress-summary-single">
+                  <article className="usage-card">
+                    <h2>Kabuuang oras ng pagbasa</h2>
+                    <strong>{formatProgressDuration(readingSeconds)}</strong>
+                  </article>
+                </div>
+              )}
+              {activeSection === "activities" && activityView === "breakdown" && (
+                <div className="progress-summary progress-time-breakdown">
+                  {activityTotals.map(({ category, seconds }) => (
+                    <article className="usage-card" key={category}>
+                      <h2>
+                        {category === "reading"
+                          ? "Pagbasa"
+                          : "Paghahanap ng salita"}
+                      </h2>
+                      <strong>{formatProgressDuration(seconds)}</strong>
+                    </article>
+                  ))}
+                </div>
+              )}
+              <div className="progress-list">
+                {visibleRecords.map((record) => (
+                  <ProgressRecordCard
+                    key={record.firestore_id}
+                    record={record}
+                    onDelete={onDelete}
+                  />
+                ))}
+                {visibleRecords.length === 0 && (
+                  <div className="progress-empty">
+                    <span aria-hidden="true">↗</span>
                     <p>
-                      Device ID <code>{record.device_id || "Hindi alam"}</code>
+                      {currentRecords.length
+                        ? "Walang tala na tumutugma sa paghahanap."
+                        : activeSection === "quizzes"
+                          ? "Wala pang resulta ng pagsusulit para sa device na ito."
+                          : isReadingView
+                            ? "Wala pang tala ng pagbasa para sa device na ito."
+                            : "Wala pang tala ng oras para sa device na ito."}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="danger chapter-delete"
-                    onClick={() => onDelete(record)}
-                    aria-label={`Burahin ang ${label}`}
-                  >
-                    Burahin
-                  </button>
-                </div>
-                <div className="progress-card-meta">
-                  {lesson != null && <span>Aralin {lesson}</span>}
-                  {isQuiz && (
-                    <>
-                      <span>
-                        {details.groupType === "group"
-                          ? "Pangkatang Gawain"
-                          : "Isahang Gawain"}
-                      </span>
-                      <span>
-                        {Number(record.score) || 0}/{Number(record.max_score) || 0}
-                      </span>
-                    </>
-                  )}
-                  <span>{formatProgressDuration(duration)}</span>
-                  <span>{formatProgressDateTime(timestamp)}</span>
-                </div>
-                {questions.length > 0 && (
-                  <details className="progress-answers">
-                    <summary>Tingnan ang mga sagot ({questions.length})</summary>
-                    <ol>
-                      {questions.map((answer, index) => (
-                        <li key={`${record.firestore_id}-${index}`}>
-                          <strong>{answer.prompt || `Tanong ${index + 1}`}</strong>
-                          <p>
-                            Sagot ng gumagamit:{" "}
-                            {answer.selectedAnswer || "Walang sagot"}
-                          </p>
-                          <p>Tamang sagot: {answer.answer || "—"}</p>
-                          <span>
-                            {answer.correct === true
-                              ? "Tama"
-                              : answer.correct === false
-                                ? "Mali"
-                                : "Hindi naitala"}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </details>
                 )}
-              </article>
-            );
-          })}
-          {filtered.length === 0 && (
-            <div className="progress-empty">
-              <span aria-hidden="true">↗</span>
-              <p>
-                {records.length
-                  ? "Walang progress record na tumutugma sa paghahanap."
-                  : "Wala pang na-sync na Pag-unlad. Buksan o i-refresh ang Pag-unlad tab sa app habang online."}
-              </p>
-            </div>
+              </div>
+            </>
           )}
-        </div>
+        </>
+      )}
     </section>
+  );
+}
+
+function ProgressRecordCard({ record, onDelete }) {
+  const isQuiz = record.record_type === "quiz_result";
+  const details = isQuiz ? parseQuizProgressDetails(record.details) : {};
+  const questions = Array.isArray(details.questions) ? details.questions : [];
+  const timestamp = isQuiz ? record.completed_at : record.started_at;
+  const duration = isQuiz ? details.durationSeconds : record.duration_seconds;
+  const lesson = isQuiz ? details.kabanata : record.aralin_number;
+  const label = isQuiz
+    ? record.name || "Pagsusulit"
+    : record.category === "reading"
+      ? "Pagbasa"
+      : record.category === "search"
+        ? "Paghahanap ng salita"
+        : "Tala ng oras";
+
+  return (
+    <article className="progress-card">
+      <div className="progress-card-heading">
+        <div>
+          <span className="mini-badge">
+            {isQuiz ? "Pagsusulit" : "Oras ng pag-aaral"}
+          </span>
+          <h3>{label}</h3>
+        </div>
+        <button
+          type="button"
+          className="danger chapter-delete"
+          onClick={() => onDelete(record)}
+          aria-label={`Burahin ang ${label}`}
+        >
+          Burahin
+        </button>
+      </div>
+      <div className="progress-card-meta">
+        {lesson != null && <span>Aralin {lesson}</span>}
+        {isQuiz && (
+          <>
+            <span>
+              {details.groupType === "group"
+                ? "Pangkatang Gawain"
+                : "Isahang Gawain"}
+            </span>
+            <span>
+              {Number(record.score) || 0}/{Number(record.max_score) || 0}
+            </span>
+          </>
+        )}
+        <span>{formatProgressDuration(duration)}</span>
+        <span>{formatProgressDateTime(timestamp)}</span>
+      </div>
+      {questions.length > 0 && (
+        <details className="progress-answers">
+          <summary>Tingnan ang mga sagot ({questions.length})</summary>
+          <ol>
+            {questions.map((answer, index) => (
+              <li key={`${record.firestore_id}-${index}`}>
+                <strong>{answer.prompt || `Tanong ${index + 1}`}</strong>
+                <p>
+                  Sagot ng gumagamit: {answer.selectedAnswer || "Walang sagot"}
+                </p>
+                <p>Tamang sagot: {answer.answer || "—"}</p>
+                <span>
+                  {answer.correct === true
+                    ? "Tama"
+                    : answer.correct === false
+                      ? "Mali"
+                      : "Hindi naitala"}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </article>
   );
 }
 
@@ -2989,6 +3336,76 @@ function parseQuizProgressDetails(value) {
   } catch {
     return {};
   }
+}
+
+function progressRecordTimestamp(record) {
+  const value = record.completed_at || record.started_at;
+  if (!value) return 0;
+  const date = value.toDate ? value.toDate() : new Date(value);
+  return Number.isNaN(date.getTime()) ? 0 : date.getTime();
+}
+
+function progressRecordDuration(record) {
+  if (record.record_type === "quiz_result") {
+    return Number(
+      parseQuizProgressDetails(record.details).durationSeconds,
+    ) || 0;
+  }
+  return Number(record.duration_seconds) || 0;
+}
+
+function progressRecordMatches(record, query) {
+  if (!query) return true;
+  const details =
+    record.record_type === "quiz_result"
+      ? parseQuizProgressDetails(record.details)
+      : {};
+  const answers = Array.isArray(details.questions)
+    ? details.questions
+        .flatMap((answer) => [
+          answer.prompt,
+          answer.selectedAnswer,
+          answer.answer,
+        ])
+        .join(" ")
+    : "";
+  const searchable = [
+    record.name,
+    record.category,
+    record.score,
+    record.max_score,
+    details.kabanata,
+    record.aralin_number,
+    formatProgressDateTime(record.completed_at || record.started_at),
+    answers,
+  ]
+    .filter((value) => value != null)
+    .join(" ")
+    .toLowerCase();
+  return searchable.includes(query);
+}
+
+function compareProgressRecords(a, b, sortBy) {
+  if (sortBy === "oldest") {
+    return progressRecordTimestamp(a) - progressRecordTimestamp(b);
+  }
+  if (sortBy === "longest") {
+    return progressRecordDuration(b) - progressRecordDuration(a);
+  }
+  if (sortBy === "lesson") {
+    const lessonA = Number(
+      a.record_type === "quiz_result"
+        ? parseQuizProgressDetails(a.details).kabanata
+        : a.aralin_number,
+    ) || 0;
+    const lessonB = Number(
+      b.record_type === "quiz_result"
+        ? parseQuizProgressDetails(b.details).kabanata
+        : b.aralin_number,
+    ) || 0;
+    return lessonA - lessonB || progressRecordTimestamp(b) - progressRecordTimestamp(a);
+  }
+  return progressRecordTimestamp(b) - progressRecordTimestamp(a);
 }
 
 function formatProgressDuration(value) {

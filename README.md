@@ -23,7 +23,10 @@ If you are developing a production application, we recommend using TypeScript wi
 Use the **Mga Materyales** section to upload PDFs to Cloudinary and manage their
 Firestore records. The app syncs these records from the `materials` collection.
 Configure the `talaadarna` unsigned Cloudinary upload preset to accept raw PDF
-uploads (`pdf` in allowed formats); otherwise the PDF upload will be rejected.
+uploads (`pdf` in allowed formats) and keep their delivery access public
+(not authenticated/private); otherwise the app's direct PDF download can receive
+HTTP 401. Changing the preset does not change existing assets, so make existing
+PDFs public in Cloudinary or upload them again after changing the preset.
 Users download PDFs from the app and can then open/share their saved copies
 offline.
 
@@ -37,8 +40,9 @@ study-time entries from the **Pag-unlad** section. Deleting a record marks it
 deleted in Firestore; the app removes it from local progress the next time it
 syncs.
 
-Enable **Anonymous** in Firebase Authentication sign-in providers, then deploy
-the Firestore rules in this repository:
+For the `talaadarna-admin` Firebase project, enable **Authentication >
+Sign-in method > Anonymous**, then deploy the Firestore rules in this
+repository:
 
 ```shell
 firebase deploy --only firestore:rules --project talaadarna-admin

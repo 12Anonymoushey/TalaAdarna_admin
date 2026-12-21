@@ -1125,6 +1125,14 @@ tbody tr:hover {
   gap: 8px;
 }
 
+.progress-summary-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.progress-time-breakdown {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .progress-summary h2,
 .progress-mastery h2 {
   margin: 0;
@@ -1136,6 +1144,138 @@ tbody tr:hover {
   color: #fffaf0;
   font-size: 22px;
   font-variant-numeric: tabular-nums;
+}
+
+.progress-devices {
+  display: grid;
+  gap: 12px;
+}
+
+.progress-device-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(200px, 1.5fr) repeat(2, minmax(90px, 0.5fr)) minmax(200px, 1fr) 24px;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  background: #131a2a;
+  color: #cbd4e1;
+  cursor: pointer;
+  text-align: left;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.progress-device-row:hover {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: #1a2338;
+}
+
+.progress-device-identity,
+.progress-device-latest,
+.progress-device-stat {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.progress-device-identity strong,
+.progress-device-latest,
+.progress-device-stat span {
+  color: #91a0b5;
+  font-size: 12px;
+}
+
+.progress-device-identity code,
+.progress-device-heading code {
+  overflow-wrap: anywhere;
+  color: #fffaf0;
+}
+
+.progress-device-stat strong {
+  color: #fffaf0;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-device-latest strong {
+  color: #cbd4e1;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-device-open {
+  color: #91a0b5;
+  font-size: 20px;
+  text-align: right;
+}
+
+.progress-device-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.progress-device-heading {
+  min-width: 0;
+}
+
+.progress-device-heading .eyebrow {
+  margin-bottom: 4px;
+}
+
+.progress-device-heading h2 {
+  margin: 0;
+  color: #fffaf0;
+  font-size: 20px;
+}
+
+.progress-device-heading p:last-child {
+  margin: 5px 0 0;
+  color: #aab6c8;
+  font-size: 13px;
+}
+
+.progress-tabs,
+.progress-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.progress-tabs button,
+.progress-pills button {
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  background: #131a2a;
+  color: #b8c3d3;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.progress-pills button {
+  min-height: 34px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.progress-tabs button:hover,
+.progress-pills button:hover {
+  background: #1a2338;
+  color: #fffaf0;
+}
+
+.progress-tabs button.active,
+.progress-pills button.active {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: #1a2338;
+  color: #fffaf0;
 }
 
 .progress-mastery {
@@ -1541,6 +1681,10 @@ tbody tr:hover {
     grid-template-columns: 1fr;
   }
 
+  .progress-time-breakdown {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .mode-grid,
   .wizard-grid,
   .source-grid,
@@ -1561,6 +1705,49 @@ tbody tr:hover {
 }
 
 @media (max-width: 680px) {
+  .progress-device-row {
+    position: relative;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 12px;
+    padding: 15px;
+  }
+
+  .progress-device-identity,
+  .progress-device-latest {
+    grid-column: 1 / -1;
+  }
+
+  .progress-device-identity {
+    padding-right: 28px;
+  }
+
+  .progress-device-open {
+    position: absolute;
+    top: 11px;
+    right: 14px;
+  }
+
+  .progress-device-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .progress-tabs,
+  .progress-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .progress-tabs button,
+  .progress-pills button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .progress-time-breakdown {
+    grid-template-columns: 1fr;
+  }
+
   .table-wrap {
     overflow: visible;
     border: 0;
