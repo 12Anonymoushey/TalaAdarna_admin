@@ -1,0 +1,51 @@
+@import "@fontsource/glacial-indifference/400.css";
+@import "@fontsource/glacial-indifference/700.css";
+@import "@fontsource/poppins/400.css";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
+@import "@fontsource/merriweather/700.css";
+
+:root {
+  font-family: "Glacial Indifference", ui-sans-serif, system-ui, sans-serif;
+  color: #f6f1e8;
+  background: #0b0f19;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: #0b0f19;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #0b0f19;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #91a0b5;
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fffaf0;
+}

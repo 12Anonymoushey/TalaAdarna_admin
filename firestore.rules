@@ -1,0 +1,71 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    function isAnonymousDevice() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    match /words/{documentId} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+    }
+
+    match /quizzes/{documentId} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+    }
+
+    match /announcements/{documentId} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+    }
+
+    match /chapters/{documentId} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+    }
+
+    match /materials/{documentId} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+    }
+
+    match /app_meta/{documentId} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+    }
+
+    match /admin_logs/{documentId} {
+      allow read, create: if isAdmin();
+    }
+
+    match /progress_records/{documentId} {
+      allow read: if isAdmin()
+        || (isAnonymousDevice()
+          && resource.data.device_id == request.auth.uid);
+      allow create: if isAnonymousDevice()
+        && request.resource.data.device_id == request.auth.uid
+        && request.resource.data.is_deleted == false;
+      allow update: if (
+          isAnonymousDevice()
+          && resource.data.device_id == request.auth.uid
+          && resource.data.is_deleted == false
+          && request.resource.data.device_id == request.auth.uid
+          && request.resource.data.is_deleted == false
+        ) || (
+          isAdmin()
+          && request.resource.data.device_id == resource.data.device_id
+          && request.resource.data.is_deleted == true
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['is_deleted', 'updated_at'])
+        );
+    }
+  }
+}
