@@ -1003,6 +1003,18 @@ tbody tr:hover {
   gap: 10px;
 }
 
+.placement-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.placement-card {
+  min-height: 48px;
+  font: inherit;
+  text-align: center;
+}
+
 .source-card {
   min-height: 54px;
   padding: 12px;
@@ -1738,6 +1750,7 @@ tbody tr:hover {
   .mode-grid,
   .wizard-grid,
   .source-grid,
+  .placement-options,
   .word-picker,
   .review-card {
     grid-template-columns: 1fr;

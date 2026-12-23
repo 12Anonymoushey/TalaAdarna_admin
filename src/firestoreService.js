@@ -281,9 +281,10 @@ export async function createQuiz(values) {
       name: values.name.trim(),
       mode: values.mode,
       source: values.source,
+      instructions: (values.instructions || "").trim(),
+      group_type: values.group_type === "individual" ? "individual" : "group",
       kabanata_number:
         values.kabanata_number === "" ? null : Number(values.kabanata_number),
-      group_type: "group",
       part_number: Number(values.part_number),
       questions: values.questions.trim(),
       is_locked: values.is_locked === true,
@@ -302,9 +303,10 @@ export async function updateQuiz(documentId, values) {
       name: values.name.trim(),
       mode: values.mode,
       source: values.source,
+      instructions: (values.instructions || "").trim(),
+      group_type: values.group_type === "individual" ? "individual" : "group",
       kabanata_number:
         values.kabanata_number === "" ? null : Number(values.kabanata_number),
-      group_type: "group",
       part_number: Number(values.part_number),
       questions: values.questions.trim(),
       is_locked: values.is_locked === true,

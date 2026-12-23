@@ -63,6 +63,8 @@ const QUIZ_DEFAULTS = {
   name: "",
   mode: "multipleChoice",
   source: "freestyle",
+  instructions: "",
+  group_type: "individual",
   kabanata_number: "",
   part_number: "1",
   questions: "",
@@ -105,14 +107,14 @@ const MATERIAL_DEFAULTS = {
 const QUIZ_MODES = [
   ["multipleChoice", "Maraming Pagpipilian"],
   ["identification", "Pagtukoy"],
+  ["fillInTheBlank", "Punan ang Patlang"],
   ["flashcards", "Mga Kard ng Salita"],
 ];
 
 const QUIZ_SOURCES = [
-  ["freestyle", "Sariling Gawa"],
+  ["freestyle", "Manu-manong Salita"],
   ["chooseWords", "Pumili ng mga Salita"],
   ["randomWords", "Mga Salitang Pinili nang Sapalaran"],
-  ["kabanataQuiz", "Pagsusulit sa Aralin"],
 ];
 
 function Dashboard({ user, onLogout, initialNotice }) {
@@ -1441,15 +1443,25 @@ function QuizzesScreen({ records, onEdit, onLock, onDelete }) {
           <tr key={record.firestore_id}>
             <td>
               <strong>{record.name}</strong>
-              <span className="mini-badge admin">Pangkatang Gawain</span>
+              <span className="mini-badge admin">
+                {record.group_type === "individual"
+                  ? "Indibidwal"
+                  : "Pangkatang Gawain"}
+              </span>
             </td>
             <td>{quizModeLabel(record.mode)}</td>
             <td>{quizSourceLabel(record.source)}</td>
-            <td>{record.kabanata_number ?? "—"}</td>
             <td>
-              {record.part_number
+              {record.group_type === "individual"
+                ? record.kabanata_number
+                  ? `Aralin ${record.kabanata_number}`
+                  : "—"
+                : "—"}
+            </td>
+            <td>
+              {record.group_type !== "individual" && record.part_number
                 ? `${partLabel(record.part_number)} Bahagi`
-                : "Unang Bahagi"}
+                : "—"}
             </td>
             <td className="tabular-nums">{questionCount(record.questions)}</td>
             <td>
@@ -1912,6 +1924,7 @@ function RecordModal({
     return (
       <QuizCreateWizard
         wordRecords={wordRecords}
+        chapterRecords={chapterRecords}
         busy={busy}
         onClose={onClose}
         onSave={onSave}
@@ -2533,6 +2546,12 @@ function QuizEditWizard({ values, busy, onClose, onSave }) {
   const [name, setName] = useState(values.name || "");
   const [mode, setMode] = useState(values.mode || "multipleChoice");
   const [source, setSource] = useState(values.source || "freestyle");
+  const [instructions, setInstructions] = useState(
+    values.instructions || modeDescription(values.mode || "multipleChoice"),
+  );
+  const [groupType, setGroupType] = useState(
+    values.group_type === "individual" ? "individual" : "group",
+  );
   const [chapterNumber, setChapterNumber] = useState(
     values.kabanata_number == null ? "" : String(values.kabanata_number),
   );
@@ -2624,16 +2643,21 @@ function QuizEditWizard({ values, busy, onClose, onSave }) {
       }
     }
     if (
-      chapterNumber !== "" &&
+      groupType === "individual" &&
       (!Number.isInteger(Number(chapterNumber)) ||
+        chapterNumber === "" ||
         Number(chapterNumber) < 2 ||
         Number(chapterNumber) > 45)
     ) {
-      return "Aralin number ay dapat mula 2 hanggang 45.";
+      return "Pumili ng aralin mula 2 hanggang 45.";
     }
-    if (![1, 2, 3].includes(Number(partNumber))) {
+    if (
+      groupType === "group" &&
+      ![1, 2, 3].includes(Number(partNumber))
+    ) {
       return "Pumili ng wastong bahagi para sa pangkatang gawain.";
     }
+    if (!instructions.trim()) return "Ilagay ang panuto ng gawain.";
     return "";
   };
 
@@ -2649,7 +2673,10 @@ function QuizEditWizard({ values, busy, onClose, onSave }) {
       name: name.trim(),
       mode,
       source,
-      kabanata_number: chapterNumber === "" ? "" : Number(chapterNumber),
+      instructions: instructions.trim(),
+      group_type: groupType,
+      kabanata_number:
+        groupType === "individual" ? Number(chapterNumber) : "",
       part_number: Number(partNumber),
       questions: JSON.stringify(
         questions.map((question) => ({
@@ -2699,29 +2726,53 @@ function QuizEditWizard({ values, busy, onClose, onSave }) {
                     {label}
                   </option>
                 ))}
+                {source === "kabanataQuiz" && (
+                  <option value="kabanataQuiz">
+                    Pagsusulit sa Aralin (lumang record)
+                  </option>
+                )}
               </select>
             </Field>
-            <Field label="Aralin number">
-              <input
-                type="number"
-                min="2"
-                max="45"
-                value={chapterNumber}
-                onChange={(event) => setChapterNumber(event.target.value)}
+            <Field label="Panuto *" wide>
+              <textarea
+                rows="3"
+                value={instructions}
+                onChange={(event) => setInstructions(event.target.value)}
               />
             </Field>
-            <Field label="Bahagi ng pangkatang gawain *">
+            <Field label="Uri ng gawain *">
               <select
-                value={partNumber}
-                onChange={(event) => setPartNumber(event.target.value)}
+                value={groupType}
+                onChange={(event) => setGroupType(event.target.value)}
               >
-                {[1, 2, 3].map((part) => (
-                  <option key={part} value={String(part)}>
-                    {partLabel(part)} Bahagi
-                  </option>
-                ))}
+                <option value="individual">Indibidwal</option>
+                <option value="group">Pangkatang Gawain</option>
               </select>
             </Field>
+            {groupType === "individual" ? (
+              <Field label="Aralin *">
+                <input
+                  type="number"
+                  min="2"
+                  max="45"
+                  value={chapterNumber}
+                  onChange={(event) => setChapterNumber(event.target.value)}
+                />
+              </Field>
+            ) : (
+              <Field label="Pangkat / bahagi *">
+                <select
+                  value={partNumber}
+                  onChange={(event) => setPartNumber(event.target.value)}
+                >
+                  {[1, 2, 3].map((part) => (
+                    <option key={part} value={String(part)}>
+                      {partLabel(part)} Bahagi
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
           </div>
 
           <div className="quiz-edit-questions">
@@ -2952,11 +3003,19 @@ function MaterialForm({ form, setValue, uploading, onUpload }) {
   );
 }
 
-function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
+function QuizCreateWizard({
+  wordRecords,
+  chapterRecords,
+  busy,
+  onClose,
+  onSave,
+}) {
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState("");
   const [name, setName] = useState("");
+  const [instructions, setInstructions] = useState("");
   const [source, setSource] = useState("freestyle");
+  const [groupType, setGroupType] = useState("individual");
   const [partNumber, setPartNumber] = useState("1");
   const [kabanataNumber, setKabanataNumber] = useState("");
   const [count, setCount] = useState(5);
@@ -2979,30 +3038,55 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
     [wordRecords],
   );
 
+  const placementWords = useMemo(
+    () =>
+      groupType === "individual" && kabanataNumber
+        ? availableWords.filter(
+            (word) => String(word.kabanata) === String(kabanataNumber),
+          )
+        : availableWords,
+    [availableWords, groupType, kabanataNumber],
+  );
+
   const filteredWords = useMemo(() => {
     const needle = wordQuery.trim().toLowerCase();
-    if (!needle) return availableWords;
-    return availableWords.filter((word) =>
+    if (!needle) return placementWords;
+    return placementWords.filter((word) =>
       `${word.term} ${word.definition}`.toLowerCase().includes(needle),
     );
-  }, [availableWords, wordQuery]);
+  }, [placementWords, wordQuery]);
 
   const chapterOptions = useMemo(
-    () =>
-      [...new Set(availableWords.map((word) => word.kabanata))]
-        .filter((value) => {
-          const number = Number(value);
-          return Number.isInteger(number) && number >= 2 && number <= 45;
-        })
-        .sort((a, b) => Number(a) - Number(b)),
-    [availableWords],
+    () => {
+      const chapterNumbers = chapterRecords.length
+        ? chapterRecords.map((chapter) => chapter.number)
+        : availableWords.map((word) => word.kabanata);
+      return [...new Set(chapterNumbers)]
+        .map(Number)
+        .filter((number) => Number.isInteger(number) && number >= 2 && number <= 45)
+        .sort((a, b) => a - b);
+    },
+    [availableWords, chapterRecords],
   );
 
   const selectMode = (value) => {
     setMode(value);
     setName(quizModeLabel(value));
+    setInstructions(modeDescription(value));
     setError("");
     setStep(1);
+  };
+
+  const selectGroupType = (value) => {
+    setGroupType(value);
+    setSelectedWordIds([]);
+    setError("");
+  };
+
+  const selectChapter = (value) => {
+    setKabanataNumber(value);
+    setSelectedWordIds([]);
+    setError("");
   };
 
   const setEntry = (index, field, value) =>
@@ -3022,12 +3106,23 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
 
   const validateStep = () => {
     if (step === 1) {
-      if (!name.trim()) return "Kailangan ang pangalan ng pagsusulit.";
+      if (!name.trim()) return "Kailangan ang pangalan ng gawain.";
+      if (!instructions.trim()) return "Ilagay ang panuto ng gawain.";
+      if (groupType === "individual" && !kabanataNumber) {
+        return "Pumili ng aralin para sa indibidwal na gawain.";
+      }
     }
     if (step === 2) {
       if (!source) return "Pumili ng paraan ng pagbubuo.";
     }
     if (step === 3) {
+      if (
+        mode === "multipleChoice" &&
+        source !== "freestyle" &&
+        placementWords.length < 2
+      ) {
+        return "Kailangan ng hindi bababa sa dalawang salita sa napiling gawain para sa Maraming Pagpipilian.";
+      }
       if (source === "freestyle") {
         const minimum = mode === "multipleChoice" ? 2 : 1;
         if (entries.length < minimum) {
@@ -3046,7 +3141,7 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
         if (
           !Number.isInteger(Number(count)) ||
           Number(count) < 1 ||
-          Number(count) > availableWords.length ||
+          Number(count) > placementWords.length ||
           selectedWordIds.length !== Number(count)
         ) {
           return `Pumili ng eksaktong ${count} salita.`;
@@ -3056,18 +3151,9 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
         if (
           !Number.isInteger(Number(count)) ||
           Number(count) < 1 ||
-          Number(count) > availableWords.length
+          Number(count) > placementWords.length
         ) {
-          return `Pumili ng bilang mula 1 hanggang ${availableWords.length}.`;
-        }
-      }
-      if (source === "kabanataQuiz") {
-        if (!kabanataNumber) return "Pumili ng aralin.";
-        const chapterWords = availableWords.filter(
-          (word) => String(word.kabanata) === String(kabanataNumber),
-        );
-        if (chapterWords.length === 0) {
-          return "Walang salitang nakatala sa araling ito.";
+          return `Pumili ng bilang mula 1 hanggang ${placementWords.length}.`;
         }
       }
     }
@@ -3092,18 +3178,9 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
         entries,
         selectedWordIds,
         count: Number(count),
-        kabanataNumber,
-        availableWords,
+        availableWords: placementWords,
       }),
-    [
-      mode,
-      source,
-      entries,
-      selectedWordIds,
-      count,
-      kabanataNumber,
-      availableWords,
-    ],
+    [mode, source, entries, selectedWordIds, count, placementWords],
   );
 
   const save = () => {
@@ -3121,8 +3198,10 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
       name: name.trim(),
       mode,
       source,
+      instructions: instructions.trim(),
+      group_type: groupType,
       part_number: partNumber,
-      kabanata_number: source === "kabanataQuiz" ? kabanataNumber : "",
+      kabanata_number: groupType === "individual" ? kabanataNumber : "",
       questions: JSON.stringify(questions),
     });
   };
@@ -3132,14 +3211,14 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
       <div className="modal quiz-wizard" role="dialog" aria-modal="true">
         <div className="modal-header">
           <div>
-            <p className="eyebrow">Bagong Pangkatang Gawain</p>
+            <p className="eyebrow">Bagong Gawain</p>
             <h2>
               {step === 0
                 ? "Piliin ang uri ng pagsusulit"
                 : step === 1
-                  ? "Pangalan ng gawain"
+                  ? "Mga detalye ng gawain"
                   : step === 2
-                    ? "Paraan ng gawain"
+                    ? "Paraan ng pagbubuo"
                     : step === 3
                       ? "Buuin ang mga tanong"
                       : "Pangkalahatang pagsusuri"}
@@ -3178,12 +3257,71 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
 
         {step === 1 && (
           <div className="wizard-grid">
-            <Field label="name *" wide>
+            <Field label="Pangalan ng gawain *" wide>
               <input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
+                placeholder="Hal. Mga Salita sa Aralin 2"
               />
             </Field>
+            <Field label="Panuto *" wide>
+              <textarea
+                rows="3"
+                value={instructions}
+                onChange={(event) => setInstructions(event.target.value)}
+              />
+            </Field>
+            <div className="field wide">
+              <span>Uri ng gawain *</span>
+              <div className="placement-options">
+                {[
+                  ["individual", "Indibidwal"],
+                  ["group", "Pangkatang Gawain"],
+                ].map(([value, label]) => (
+                  <button
+                    type="button"
+                    key={value}
+                    className={
+                      groupType === value
+                        ? "source-card placement-card active"
+                        : "source-card placement-card"
+                    }
+                    aria-pressed={groupType === value}
+                    onClick={() => selectGroupType(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {groupType === "individual" ? (
+              <Field label="Aralin *" wide>
+                <select
+                  value={kabanataNumber}
+                  onChange={(event) => selectChapter(event.target.value)}
+                >
+                  <option value="">Pumili ng aralin</option>
+                  {chapterOptions.map((chapter) => (
+                    <option key={chapter} value={String(chapter)}>
+                      Aralin {chapter}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : (
+              <Field label="Pangkat / bahagi *" wide>
+                <select
+                  value={partNumber}
+                  onChange={(event) => setPartNumber(event.target.value)}
+                >
+                  {[1, 2, 3].map((part) => (
+                    <option key={part} value={String(part)}>
+                      {partLabel(part)} Bahagi
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
           </div>
         )}
 
@@ -3229,29 +3367,11 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
             wordQuery={wordQuery}
             setWordQuery={setWordQuery}
             filteredWords={filteredWords}
-            availableWords={availableWords}
-            kabanataNumber={kabanataNumber}
-            setKabanataNumber={setKabanataNumber}
-            chapterOptions={chapterOptions}
+            availableWords={placementWords}
           />
         )}
 
         {step === 4 && (
-          <>
-          <div className="wizard-grid">
-            <Field label="Bahagi ng pangkatang gawain *" wide>
-              <select
-                value={partNumber}
-                onChange={(event) => setPartNumber(event.target.value)}
-              >
-                {[1, 2, 3].map((part) => (
-                  <option key={part} value={String(part)}>
-                    {partLabel(part)} Bahagi
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
           <div className="review-card">
             <p>
               <span>Uri</span>
@@ -3266,21 +3386,22 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
               <strong>{name.trim()}</strong>
             </p>
             <p>
+              <span>Panuto</span>
+              <strong>{instructions.trim()}</strong>
+            </p>
+            <p>
               <span>Dami</span>
               <strong>{questions.length} aytem</strong>
             </p>
-            {source === "kabanataQuiz" && (
-              <p>
-                <span>Aralin</span>
-                <strong>{kabanataNumber}</strong>
-              </p>
-            )}
             <p>
               <span>Uri ng gawain</span>
-              <strong>Pangkatang Gawain · {partLabel(partNumber)} Bahagi</strong>
+              <strong>
+                {groupType === "individual"
+                  ? `Indibidwal · Aralin ${kabanataNumber}`
+                  : `Pangkatang Gawain · ${partLabel(partNumber)} Bahagi`}
+              </strong>
             </p>
           </div>
-          </>
         )}
 
         {error && <p className="form-error">{error}</p>}
@@ -3337,9 +3458,6 @@ function QuizSourceStep({
   setWordQuery,
   filteredWords,
   availableWords,
-  kabanataNumber,
-  setKabanataNumber,
-  chapterOptions,
 }) {
   if (source === "freestyle") {
     const minimum = mode === "multipleChoice" ? 2 : 1;
@@ -3449,23 +3567,7 @@ function QuizSourceStep({
     );
   }
 
-  return (
-    <div className="wizard-grid">
-      <Field label="Aralin" wide>
-        <select
-          value={kabanataNumber}
-          onChange={(event) => setKabanataNumber(event.target.value)}
-        >
-          <option value="">Pumili ng aralin</option>
-          {chapterOptions.map((chapter) => (
-            <option key={chapter} value={String(chapter)}>
-              Aralin {chapter}
-            </option>
-          ))}
-        </select>
-      </Field>
-    </div>
-  );
+  return null;
 }
 
 function buildQuizQuestions({
@@ -3474,7 +3576,6 @@ function buildQuizQuestions({
   entries,
   selectedWordIds,
   count,
-  kabanataNumber,
   availableWords,
 }) {
   let words = [];
@@ -3491,10 +3592,6 @@ function buildQuizQuestions({
     );
   } else if (source === "randomWords") {
     words = shuffle([...availableWords]).slice(0, count);
-  } else {
-    words = availableWords.filter(
-      (word) => String(word.kabanata) === String(kabanataNumber),
-    );
   }
 
   return words.map((word) => {
@@ -3505,6 +3602,13 @@ function buildQuizQuestions({
     }
     if (mode === "identification") {
       return { prompt: definition, answer: term, options: [] };
+    }
+    if (mode === "fillInTheBlank") {
+      return {
+        prompt: fillInTheBlankPrompt(word.sample_sentence, term, definition),
+        answer: term,
+        options: [],
+      };
     }
     const distractors = shuffle(
       availableWords
@@ -3518,6 +3622,17 @@ function buildQuizQuestions({
       options: shuffle([term, ...distractors]),
     };
   });
+}
+
+function fillInTheBlankPrompt(sampleSentence, term, definition) {
+  const sentence = typeof sampleSentence === "string" ? sampleSentence.trim() : "";
+  const termIndex = sentence.toLowerCase().indexOf(term.toLowerCase());
+  if (termIndex >= 0) {
+    return `${sentence.slice(0, termIndex)}_____${sentence.slice(
+      termIndex + term.length,
+    )}`;
+  }
+  return `${definition}\n\n_____`;
 }
 
 function shuffle(values) {
@@ -3537,7 +3652,9 @@ function modeDescription(mode) {
     ? "Pumili ng tamang sagot mula sa mga pagpipilian."
     : mode === "identification"
       ? "I-type ang tamang salita mula sa kahulugan."
-      : "Tingnan ang salita at baliktarin ang kard.";
+      : mode === "fillInTheBlank"
+        ? "Punan ang patlang sa pangungusap gamit ang tamang salita."
+        : "Tingnan ang salita at baliktarin ang kard.";
 }
 
 function AnnouncementForm({ form, setValue }) {
@@ -3659,6 +3776,7 @@ function quizModeLabel(value) {
 }
 
 function quizSourceLabel(value) {
+  if (value === "kabanataQuiz") return "Pagsusulit sa Aralin (lumang record)";
   return QUIZ_SOURCES.find(([source]) => source === value)?.[1] || value;
 }
 
