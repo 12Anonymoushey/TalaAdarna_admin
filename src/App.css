@@ -691,6 +691,10 @@ tbody tr:hover {
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
 }
 
+.quiz-edit-modal {
+  width: min(900px, 100%);
+}
+
 .confirm-dialog {
   width: min(440px, 100%);
 }
@@ -1024,6 +1028,52 @@ tbody tr:hover {
   align-items: center;
   justify-content: space-between;
   color: #cbd4e1;
+}
+
+.quiz-edit-questions {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.quiz-edit-questions-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.quiz-edit-questions-heading h3 {
+  margin: 0 0 5px;
+  color: #f6f1e8;
+  font-size: 18px;
+}
+
+.quiz-edit-questions-heading p {
+  margin: 0;
+  color: #91a0b5;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.quiz-edit-options {
+  display: grid;
+  gap: 10px;
+  padding-top: 4px;
+  color: #cbd4e1;
+  font-size: 12px;
+}
+
+.quiz-edit-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.quiz-edit-option .text-danger {
+  min-height: 40px;
+  white-space: nowrap;
 }
 
 .text-danger {
@@ -1705,6 +1755,30 @@ tbody tr:hover {
 }
 
 @media (max-width: 680px) {
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal,
+  .confirm-dialog {
+    max-height: calc(100vh - 20px);
+    padding: 18px;
+  }
+
+  .quiz-edit-questions-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .quiz-edit-option {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .quiz-edit-option .text-danger {
+    justify-self: end;
+    min-height: auto;
+  }
+
   .progress-device-row {
     position: relative;
     grid-template-columns: repeat(2, minmax(0, 1fr));

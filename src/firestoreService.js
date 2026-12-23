@@ -30,6 +30,10 @@ function makeNumericId() {
   return Date.now() * 1000 + Math.floor(Math.random() * 1000);
 }
 
+function trimmedText(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 async function mutateDocument({
   collectionName,
   documentId,
@@ -174,16 +178,16 @@ export async function createWord(values) {
     summary: "1 bagong salita",
     data: {
       id,
-      term: values.term.trim(),
-      definition: values.definition.trim(),
+      term: trimmedText(values.term),
+      definition: trimmedText(values.definition),
       kabanata: values.kabanata === "" ? null : Number(values.kabanata),
-      part_of_speech: values.part_of_speech.trim(),
-      synonyms: values.synonyms.trim(),
-      antonyms: values.antonyms.trim(),
-      sample_sentence: values.sample_sentence.trim(),
-      image_path: values.image_path.trim(),
-      image_url: values.image_url.trim(),
-      audio_url: values.audio_url?.trim() || null,
+      part_of_speech: trimmedText(values.part_of_speech),
+      synonyms: trimmedText(values.synonyms),
+      antonyms: trimmedText(values.antonyms),
+      sample_sentence: trimmedText(values.sample_sentence),
+      image_path: trimmedText(values.image_path),
+      image_url: trimmedText(values.image_url),
+      audio_url: trimmedText(values.audio_url) || null,
       is_saved: values.is_saved ? 1 : 0,
     },
   });
@@ -201,17 +205,17 @@ export async function createWordsBatch(valuesList) {
         doc(db, COLLECTIONS.words, String(id)),
         {
           id,
-          term: values.term.trim(),
-          definition: values.definition.trim(),
+          term: trimmedText(values.term),
+          definition: trimmedText(values.definition),
           kabanata:
             values.kabanata === "" ? null : Number(values.kabanata),
-          part_of_speech: values.part_of_speech.trim(),
-          synonyms: values.synonyms.trim(),
-          antonyms: values.antonyms.trim(),
-          sample_sentence: values.sample_sentence.trim(),
-          image_path: values.image_path.trim(),
-          image_url: values.image_url.trim(),
-          audio_url: values.audio_url?.trim() || null,
+          part_of_speech: trimmedText(values.part_of_speech),
+          synonyms: trimmedText(values.synonyms),
+          antonyms: trimmedText(values.antonyms),
+          sample_sentence: trimmedText(values.sample_sentence),
+          image_path: trimmedText(values.image_path),
+          image_url: trimmedText(values.image_url),
+          audio_url: trimmedText(values.audio_url) || null,
           is_saved: values.is_saved ? 1 : 0,
           updated_at: serverTimestamp(),
           is_deleted: false,
@@ -242,16 +246,16 @@ export async function updateWord(documentId, values) {
     summary: "Na-update ang salita",
     data: {
       id: Number(values.id),
-      term: values.term.trim(),
-      definition: values.definition.trim(),
+      term: trimmedText(values.term),
+      definition: trimmedText(values.definition),
       kabanata: values.kabanata === "" ? null : Number(values.kabanata),
-      part_of_speech: values.part_of_speech.trim(),
-      synonyms: values.synonyms.trim(),
-      antonyms: values.antonyms.trim(),
-      sample_sentence: values.sample_sentence.trim(),
-      image_path: values.image_path.trim(),
-      image_url: values.image_url.trim(),
-      audio_url: values.audio_url?.trim() || null,
+      part_of_speech: trimmedText(values.part_of_speech),
+      synonyms: trimmedText(values.synonyms),
+      antonyms: trimmedText(values.antonyms),
+      sample_sentence: trimmedText(values.sample_sentence),
+      image_path: trimmedText(values.image_path),
+      image_url: trimmedText(values.image_url),
+      audio_url: trimmedText(values.audio_url) || null,
       is_saved: values.is_saved ? 1 : 0,
     },
   });
@@ -279,6 +283,8 @@ export async function createQuiz(values) {
       source: values.source,
       kabanata_number:
         values.kabanata_number === "" ? null : Number(values.kabanata_number),
+      group_type: "group",
+      part_number: Number(values.part_number),
       questions: values.questions.trim(),
       is_locked: values.is_locked === true,
       quiz_origin: "admin",
@@ -298,6 +304,8 @@ export async function updateQuiz(documentId, values) {
       source: values.source,
       kabanata_number:
         values.kabanata_number === "" ? null : Number(values.kabanata_number),
+      group_type: "group",
+      part_number: Number(values.part_number),
       questions: values.questions.trim(),
       is_locked: values.is_locked === true,
       quiz_origin: "admin",

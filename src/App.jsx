@@ -64,6 +64,7 @@ const QUIZ_DEFAULTS = {
   mode: "multipleChoice",
   source: "freestyle",
   kabanata_number: "",
+  part_number: "1",
   questions: "",
   is_locked: false,
 };
@@ -1434,17 +1435,22 @@ function QuizzesScreen({ records, onEdit, onLock, onDelete }) {
       </Toolbar>
       <DataTable
         empty="Walang pagsusulit na tumutugma."
-        columns={["Pangalan", "Uri", "Source", "Aralin", "Mga Tanong", "Status", ""]}
+        columns={["Pangalan", "Uri", "Source", "Aralin", "Bahagi", "Mga Tanong", "Status", ""]}
       >
         {filtered.map((record) => (
           <tr key={record.firestore_id}>
             <td>
               <strong>{record.name}</strong>
-              <span className="mini-badge admin">Para sa Iyo</span>
+              <span className="mini-badge admin">Pangkatang Gawain</span>
             </td>
             <td>{quizModeLabel(record.mode)}</td>
             <td>{quizSourceLabel(record.source)}</td>
             <td>{record.kabanata_number ?? "—"}</td>
+            <td>
+              {record.part_number
+                ? `${partLabel(record.part_number)} Bahagi`
+                : "Unang Bahagi"}
+            </td>
             <td className="tabular-nums">{questionCount(record.questions)}</td>
             <td>
               <span className={`quiz-status-badge ${record.is_locked ? "locked" : "unlocked"}`}>
@@ -1710,18 +1716,36 @@ function RecordModal({
   onClose,
   onSave,
 }) {
-  const [form, setForm] = useState(() => ({
-    ...(kind === "words"
-      ? WORD_DEFAULTS
-      : kind === "quizzes"
-        ? QUIZ_DEFAULTS
-        : kind === "chapters"
-          ? CHAPTER_DEFAULTS
-          : kind === "materials"
-            ? MATERIAL_DEFAULTS
-          : ANNOUNCEMENT_DEFAULTS),
-    ...values,
-  }));
+  const [form, setForm] = useState(() => {
+    const defaults =
+      kind === "words"
+        ? WORD_DEFAULTS
+        : kind === "quizzes"
+          ? QUIZ_DEFAULTS
+          : kind === "chapters"
+            ? CHAPTER_DEFAULTS
+            : kind === "materials"
+              ? MATERIAL_DEFAULTS
+              : ANNOUNCEMENT_DEFAULTS;
+    const initialForm = { ...defaults, ...values };
+    if (kind === "words") {
+      for (const field of [
+        "term",
+        "definition",
+        "part_of_speech",
+        "synonyms",
+        "antonyms",
+        "sample_sentence",
+        "image_path",
+        "image_url",
+        "audio_url",
+      ]) {
+        if (typeof initialForm[field] !== "string") initialForm[field] = "";
+      }
+      if (initialForm.kabanata == null) initialForm.kabanata = "";
+    }
+    return initialForm;
+  });
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [audioUploading, setAudioUploading] = useState(false);
@@ -1784,6 +1808,9 @@ function RecordModal({
           Number(form.kabanata_number) > 45)
       ) {
         return "Aralin number ay dapat mula 2 hanggang 45.";
+      }
+      if (![1, 2, 3].includes(Number(form.part_number))) {
+        return "Pumili ng wastong bahagi para sa pangkatang gawain.";
       }
     }
     if (kind === "announcements") {
@@ -1892,6 +1919,17 @@ function RecordModal({
     );
   }
 
+  if (kind === "quizzes" && mode === "edit") {
+    return (
+      <QuizEditWizard
+        values={values}
+        busy={busy}
+        onClose={onClose}
+        onSave={onSave}
+      />
+    );
+  }
+
   if (kind === "words" && mode === "create") {
     return (
       <WordBatchWizard
@@ -1928,8 +1966,6 @@ function RecordModal({
               audioUploading={audioUploading}
               onAudioUpload={handleAudioUpload}
             />
-          ) : kind === "quizzes" ? (
-            <QuizForm form={form} setValue={setValue} />
           ) : kind === "chapters" ? (
             <ChapterForm
               form={form}
@@ -2489,64 +2525,350 @@ function WordDraftForm({
   );
 }
 
-function QuizForm({ form, setValue }) {
+function QuizEditWizard({ values, busy, onClose, onSave }) {
+  const initialQuestions = useMemo(
+    () => parseEditableQuizQuestions(values.questions),
+    [values.questions],
+  );
+  const [name, setName] = useState(values.name || "");
+  const [mode, setMode] = useState(values.mode || "multipleChoice");
+  const [source, setSource] = useState(values.source || "freestyle");
+  const [chapterNumber, setChapterNumber] = useState(
+    values.kabanata_number == null ? "" : String(values.kabanata_number),
+  );
+  const [partNumber, setPartNumber] = useState(
+    String(values.part_number || 1),
+  );
+  const [questions, setQuestions] = useState(initialQuestions.questions);
+  const [error, setError] = useState(initialQuestions.error);
+
+  const updateQuestion = (questionIndex, field, value) => {
+    setQuestions((current) =>
+      current.map((question, index) =>
+        index === questionIndex ? { ...question, [field]: value } : question,
+      ),
+    );
+    setError("");
+  };
+
+  const updateOption = (questionIndex, optionIndex, value) => {
+    setQuestions((current) =>
+      current.map((question, index) =>
+        index === questionIndex
+          ? {
+              ...question,
+              options: question.options.map((option, currentOptionIndex) =>
+                currentOptionIndex === optionIndex ? value : option,
+              ),
+            }
+          : question,
+      ),
+    );
+    setError("");
+  };
+
+  const addQuestion = () => {
+    setQuestions((current) => [
+      ...current,
+      {
+        prompt: "",
+        answer: "",
+        options: mode === "multipleChoice" ? ["", ""] : [],
+      },
+    ]);
+    setError("");
+  };
+
+  const addOption = (questionIndex) => {
+    setQuestions((current) =>
+      current.map((question, index) =>
+        index === questionIndex
+          ? { ...question, options: [...question.options, ""] }
+          : question,
+      ),
+    );
+    setError("");
+  };
+
+  const removeOption = (questionIndex, optionIndex) => {
+    setQuestions((current) =>
+      current.map((question, index) =>
+        index === questionIndex
+          ? {
+              ...question,
+              options: question.options.filter(
+                (_, currentOptionIndex) => currentOptionIndex !== optionIndex,
+              ),
+            }
+          : question,
+      ),
+    );
+    setError("");
+  };
+
+  const validate = () => {
+    if (!name.trim()) return "Ilagay ang pangalan ng pagsusulit.";
+    if (!questions.length) return "Magdagdag ng kahit isang tanong.";
+    for (const [index, question] of questions.entries()) {
+      if (!question.prompt.trim() || !question.answer.trim()) {
+        return `Punan ang tanong at tamang sagot sa Aytem ${index + 1}.`;
+      }
+      if (mode === "multipleChoice") {
+        const options = question.options.map((option) => option.trim());
+        if (options.length < 2 || options.some((option) => !option)) {
+          return `Maglagay ng hindi bababa sa dalawang pagpipilian sa Aytem ${index + 1}.`;
+        }
+        if (!options.includes(question.answer.trim())) {
+          return `Isama ang tamang sagot sa mga pagpipilian sa Aytem ${index + 1}.`;
+        }
+      }
+    }
+    if (
+      chapterNumber !== "" &&
+      (!Number.isInteger(Number(chapterNumber)) ||
+        Number(chapterNumber) < 2 ||
+        Number(chapterNumber) > 45)
+    ) {
+      return "Aralin number ay dapat mula 2 hanggang 45.";
+    }
+    if (![1, 2, 3].includes(Number(partNumber))) {
+      return "Pumili ng wastong bahagi para sa pangkatang gawain.";
+    }
+    return "";
+  };
+
+  const submit = (event) => {
+    event.preventDefault();
+    const validationError = validate();
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+    onSave({
+      ...values,
+      name: name.trim(),
+      mode,
+      source,
+      kabanata_number: chapterNumber === "" ? "" : Number(chapterNumber),
+      part_number: Number(partNumber),
+      questions: JSON.stringify(
+        questions.map((question) => ({
+          ...question,
+          prompt: question.prompt.trim(),
+          answer: question.answer.trim(),
+          options: question.options.map((option) => option.trim()),
+        })),
+      ),
+    });
+  };
+
   return (
-    <div className="form-grid">
-      <Field label="name *" wide>
-        <input
-          value={form.name}
-          onChange={(event) => setValue("name", event.target.value)}
-        />
-      </Field>
-      <Field label="mode">
-        <select
-          value={form.mode}
-          onChange={(event) => setValue("mode", event.target.value)}
-        >
-          {QUIZ_MODES.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="source">
-        <select
-          value={form.source}
-          onChange={(event) => setValue("source", event.target.value)}
-        >
-          {QUIZ_SOURCES.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Aralin number">
-        <input
-          type="number"
-          min="2"
-          max="45"
-          value={form.kabanata_number}
-          onChange={(event) =>
-            setValue("kabanata_number", event.target.value)
-          }
-        />
-      </Field>
-      <Field label="questions (JSON array) *" wide>
-        <textarea
-          className="code-input"
-          rows="10"
-          value={form.questions}
-          onChange={(event) => setValue("questions", event.target.value)}
-          placeholder='[{"prompt":"...","answer":"...","options":[]}]'
-        />
-      </Field>
-      <p className="field-note wide">
-        quiz_origin ay awtomatikong nakatakda sa <strong>admin</strong>.
-      </p>
+    <div className="modal-backdrop" role="presentation">
+      <div className="modal quiz-edit-modal" role="dialog" aria-modal="true">
+        <div className="modal-header">
+          <div>
+            <p className="eyebrow">I-edit ang pagsusulit</p>
+            <h2>{values.name || "Pangkatang Gawain"}</h2>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        <form onSubmit={submit}>
+          <div className="form-grid">
+            <Field label="Pangalan ng pagsusulit *" wide>
+              <input value={name} onChange={(event) => setName(event.target.value)} />
+            </Field>
+            <Field label="Uri ng pagsusulit *">
+              <select value={mode} onChange={(event) => setMode(event.target.value)}>
+                {QUIZ_MODES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Paraan ng pagbubuo *">
+              <select
+                value={source}
+                onChange={(event) => setSource(event.target.value)}
+              >
+                {QUIZ_SOURCES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Aralin number">
+              <input
+                type="number"
+                min="2"
+                max="45"
+                value={chapterNumber}
+                onChange={(event) => setChapterNumber(event.target.value)}
+              />
+            </Field>
+            <Field label="Bahagi ng pangkatang gawain *">
+              <select
+                value={partNumber}
+                onChange={(event) => setPartNumber(event.target.value)}
+              >
+                {[1, 2, 3].map((part) => (
+                  <option key={part} value={String(part)}>
+                    {partLabel(part)} Bahagi
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          <div className="quiz-edit-questions">
+            <div className="quiz-edit-questions-heading">
+              <div>
+                <h3>Mga tanong</h3>
+                <p>
+                  I-edit ang tanong at tamang sagot. Para sa Maraming
+                  Pagpipilian, isama ang tamang sagot sa mga pagpipilian.
+                </p>
+              </div>
+              <span className="mini-badge">{questions.length} aytem</span>
+            </div>
+            {error && initialQuestions.error && questions.length === 0 && (
+              <p className="form-error">{error}</p>
+            )}
+            {questions.map((question, questionIndex) => (
+              <article className="question-entry" key={questionIndex}>
+                <div className="question-entry-header">
+                  <strong>Aytem {questionIndex + 1}</strong>
+                  <button
+                    type="button"
+                    className="text-danger"
+                    onClick={() => {
+                      setQuestions((current) =>
+                        current.filter((_, index) => index !== questionIndex),
+                      );
+                      setError("");
+                    }}
+                  >
+                    Alisin
+                  </button>
+                </div>
+                <Field label="Tanong / pahiwatig *">
+                  <textarea
+                    rows="2"
+                    value={question.prompt}
+                    onChange={(event) =>
+                      updateQuestion(questionIndex, "prompt", event.target.value)
+                    }
+                  />
+                </Field>
+                <Field label="Tamang sagot *">
+                  <input
+                    value={question.answer}
+                    onChange={(event) =>
+                      updateQuestion(questionIndex, "answer", event.target.value)
+                    }
+                  />
+                </Field>
+                {mode === "multipleChoice" && (
+                  <div className="quiz-edit-options">
+                    <strong>Mga pagpipilian</strong>
+                    {question.options.map((option, optionIndex) => (
+                      <div className="quiz-edit-option" key={optionIndex}>
+                        <Field label={`Pagpipilian ${optionIndex + 1}`}>
+                          <input
+                            value={option}
+                            onChange={(event) =>
+                              updateOption(
+                                questionIndex,
+                                optionIndex,
+                                event.target.value,
+                              )
+                            }
+                          />
+                        </Field>
+                        <button
+                          type="button"
+                          className="text-danger"
+                          aria-label={`Alisin ang pagpipilian ${optionIndex + 1}`}
+                          onClick={() => removeOption(questionIndex, optionIndex)}
+                        >
+                          Alisin
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => addOption(questionIndex)}
+                    >
+                      ＋ Magdagdag ng pagpipilian
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={addQuestion}
+            >
+              ＋ Magdagdag ng tanong
+            </button>
+          </div>
+
+          {error && !(initialQuestions.error && questions.length === 0) && (
+            <p className="form-error">{error}</p>
+          )}
+          <p className="field-note">
+            Nakatakda ang quiz origin sa admin; makikita ito bilang Pangkatang
+            Gawain sa app.
+          </p>
+          <div className="modal-actions">
+            <button type="button" className="secondary-button" onClick={onClose}>
+              Kanselahin
+            </button>
+            <button type="submit" className="primary-button" disabled={busy}>
+              {busy ? "Itinatala..." : "I-save ang mga pagbabago"}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
+}
+
+function parseEditableQuizQuestions(value) {
+  try {
+    const parsed = JSON.parse(value || "[]");
+    if (!Array.isArray(parsed)) {
+      throw new Error("Ang tala ng tanong ay hindi listahan.");
+    }
+    return {
+      questions: parsed.map((question) => {
+        if (!question || typeof question !== "object" || Array.isArray(question)) {
+          throw new Error("May tanong na hindi mabasa.");
+        }
+        return {
+          ...question,
+          prompt: typeof question.prompt === "string" ? question.prompt : "",
+          answer: typeof question.answer === "string" ? question.answer : "",
+          options: Array.isArray(question.options)
+            ? question.options.map((option) => String(option))
+            : [],
+        };
+      }),
+      error: "",
+    };
+  } catch {
+    return {
+      questions: [],
+      error:
+        "Hindi mabasa ang kasalukuyang mga tanong. Maaari kang magdagdag muli ng mga tanong sa ibaba.",
+    };
+  }
 }
 
 function ChapterForm({ form, setValue, uploading, onUpload }) {
@@ -2635,6 +2957,7 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
   const [mode, setMode] = useState("");
   const [name, setName] = useState("");
   const [source, setSource] = useState("freestyle");
+  const [partNumber, setPartNumber] = useState("1");
   const [kabanataNumber, setKabanataNumber] = useState("");
   const [count, setCount] = useState(5);
   const [selectedWordIds, setSelectedWordIds] = useState([]);
@@ -2798,6 +3121,7 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
       name: name.trim(),
       mode,
       source,
+      part_number: partNumber,
       kabanata_number: source === "kabanataQuiz" ? kabanataNumber : "",
       questions: JSON.stringify(questions),
     });
@@ -2808,7 +3132,7 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
       <div className="modal quiz-wizard" role="dialog" aria-modal="true">
         <div className="modal-header">
           <div>
-            <p className="eyebrow">Bagong Gawain Para sa Iyo</p>
+            <p className="eyebrow">Bagong Pangkatang Gawain</p>
             <h2>
               {step === 0
                 ? "Piliin ang uri ng pagsusulit"
@@ -2913,6 +3237,21 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
         )}
 
         {step === 4 && (
+          <>
+          <div className="wizard-grid">
+            <Field label="Bahagi ng pangkatang gawain *" wide>
+              <select
+                value={partNumber}
+                onChange={(event) => setPartNumber(event.target.value)}
+              >
+                {[1, 2, 3].map((part) => (
+                  <option key={part} value={String(part)}>
+                    {partLabel(part)} Bahagi
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
           <div className="review-card">
             <p>
               <span>Uri</span>
@@ -2936,7 +3275,12 @@ function QuizCreateWizard({ wordRecords, busy, onClose, onSave }) {
                 <strong>{kabanataNumber}</strong>
               </p>
             )}
+            <p>
+              <span>Uri ng gawain</span>
+              <strong>Pangkatang Gawain · {partLabel(partNumber)} Bahagi</strong>
+            </p>
           </div>
+          </>
         )}
 
         {error && <p className="form-error">{error}</p>}
@@ -3316,6 +3660,14 @@ function quizModeLabel(value) {
 
 function quizSourceLabel(value) {
   return QUIZ_SOURCES.find(([source]) => source === value)?.[1] || value;
+}
+
+function partLabel(value) {
+  const part = Number(value);
+  if (part === 1) return "Unang";
+  if (part === 2) return "Ikalawang";
+  if (part === 3) return "Ikatlong";
+  return "Unang";
 }
 
 function questionCount(value) {

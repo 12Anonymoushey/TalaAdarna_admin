@@ -51,3 +51,10 @@ firebase deploy --only firestore:rules --project talaadarna-admin
 The rules allow anonymous devices to access only their own progress records,
 and password-authenticated admin sessions to view and soft-delete records.
 Static dictionary content remains publicly readable by the app.
+
+## Group quiz divisions
+
+Admin-created quizzes are published as **Pangkatang Gawain**. Select Unang,
+Ikalawang, or Ikatlong Bahagi when creating or editing a quiz; the app syncs
+that division and shows it as a selectable filter. **Sariling Gawain** remains
+the user's own quizzes and is not filtered by division.
